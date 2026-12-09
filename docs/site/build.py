@@ -34,6 +34,7 @@ PAGES = {
     "docs/README.md": "guide",
     "docs/status.md": "status",
     "docs/consumer_contract.md": "consumer_contract",
+    "docs/controller_timing_records.md": "controller_timing_records",
     "docs/constraints.md": "constraints",
     "docs/constraint_studies.md": "constraint_studies",
     "docs/cost_menu.md": "cost_menu",

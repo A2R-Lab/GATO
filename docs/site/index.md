@@ -81,6 +81,7 @@ readme
 examples
 guide
 consumer_contract
+controller_timing_records
 status
 constraints
 constraint_studies
