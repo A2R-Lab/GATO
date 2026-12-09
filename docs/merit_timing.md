@@ -12,7 +12,7 @@ On a fixed base the default linear solver is the direct solve from 256 knots
 (`gato.linsys_autotune.BDSV_HORIZON`) and the per-step policy below that. The rule comes
 from a Jetson AGX Orin sweep by Felix Mueh on the Indy7 at batches 1, 4 and 16, cold and
 warm, where the direct solve beat PCG from 256 knots and was about three times faster at
-512. On an RTX 5090 the same protocol on GATO 0.2.1 gave the same rule: the direct solve
-was faster from 256 knots at every batch from 1 to 256, and from 128 knots at batch 4 and
-above. The two linear solvers do not return identical iterates, and these comparisons apply
+512. On an RTX 5090 the same protocol on GATO 0.2.3, run on two nights, gave the same rule
+both times: the direct solve was faster from 256 knots at every batch from 1 to 256, and
+from 128 knots at batch 4 and above. The two linear solvers do not return identical iterates, and these comparisons apply
 no common accuracy test.
