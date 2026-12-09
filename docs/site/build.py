@@ -35,6 +35,7 @@ PAGES = {
     "docs/status.md": "status",
     "docs/consumer_contract.md": "consumer_contract",
     "docs/constraints.md": "constraints",
+    "docs/constraint_studies.md": "constraint_studies",
     "docs/cost_menu.md": "cost_menu",
     "docs/merit_timing.md": "merit_timing",
     "docs/development.md": "development",

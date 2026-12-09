@@ -83,6 +83,7 @@ guide
 consumer_contract
 status
 constraints
+constraint_studies
 cost_menu
 merit_timing
 receipt
