@@ -36,13 +36,14 @@ JOBS=1 systemd-run --user --scope -p MemoryMax=36G -p MemorySwapMax=0 --same-dir
 ```
 
 `gato.build(...)` reconfigures `build/` for its own request, so rerun your usual configure
-after it.
+after it or give it a `build_dir=`. CMake caches `MODULES`: pass `-DMODULES=""` or use a
+fresh build directory when returning to a `PLANT` by `KNOTS` build.
 
-| Setting | Effect |
-|---|---|
-| `GATO_MERIT_THREADS` | Block size of the merit kernel, a multiple of 32. The default is 64, and 32 on a Jetson |
-| `GATO_ID_GRAD_SPILL` | `1` keeps the scratch pool of the inverse-dynamics gradient in global memory, `0` in shared memory. Unset, the module decides by what fits |
-| `GATO_MERIT_FUSED=1` | One merit block per knot for all line-search candidates. Slower wherever it was measured |
+| Setting | Read at | Effect |
+|---|---|---|
+| `GATO_MERIT_THREADS` | Build | Block size of the merit kernel, a multiple of 32. The default is 64, and 32 on sm_72 and sm_87 (Jetson) |
+| `GATO_ID_GRAD_SPILL` | Build | `1` keeps the scratch pool of the inverse-dynamics gradient in global memory, `0` in shared memory. Unset, the module decides by what fits. `1` is refused on floating-base and contact-force modules |
+| `GATO_MERIT_FUSED=1` | Run time | One merit block per knot for all line-search candidates |
 
 Results are bit-identical under all three.
 
@@ -65,8 +66,10 @@ pytest                        # adds the slow tier: code generation for every ro
 
 `test/test_parity_golden.py` solves fixed problems on every receipt module and compares the
 plans, merits and iteration counts bitwise against `test/golden/`. A golden that moves means
-something changed. Find the cause first, then rebaseline with `GATO_GOLDEN_REBASELINE=1` and
-say why in the commit message. `test/test_kernel_gates.py` builds and runs the standalone
+something changed. Find the cause first with the numerical tests
+(`test_dynamics_fingerprint.py`, `test_f_ext.py`, `test_exact_hessian.py`,
+`test_rowgroups.py`), then rebaseline with `GATO_GOLDEN_REBASELINE=1` and say why in the
+commit message. `test/test_kernel_gates.py` builds and runs the standalone
 kernel harnesses in `test/cuda/`. A missing dependency is an error and never a skip.
 
 ## Signed receipt
@@ -121,12 +124,16 @@ builds the wheel and sdist, checks the installed wheel without a GPU, and upload
 TestPyPI and, for a `v*` tag, to PyPI. Each upload waits behind an environment that a
 maintainer approves by hand.
 
-1. The signed receipt must be valid at the release commit.
-2. Bump `version` in `pyproject.toml` and `python/gato/__init__.py`, date the changelog entry
-   and merge to `main`.
-3. Rehearse with `workflow_dispatch`. On a GPU machine, download that exact candidate with
+1. Bump `version` in `pyproject.toml` and `python/gato/__init__.py`, date the changelog entry
+   and commit. The bump changes the receipt fingerprint.
+2. Produce the signed receipt at that commit and merge to `main`.
+3. Run the controller replay in correctness mode. It checks that the NumPy, PyTorch and JAX
+   paths return the same plans on the five arms:
+   `python examples/benchmarks/controller_replay.py --mode correctness --out <new path>`.
+4. Rehearse with `workflow_dispatch`. On a GPU machine, download that exact candidate with
    `pip download --no-deps --index-url https://test.pypi.org/simple/ "gato-mpc==<version>"`,
    install the wheel into a clean environment and run
    `python -I tools/check_installed_package.py --work /tmp/gato-smoke --gpu`.
-4. Push the tag `v<version>`, approve `testpypi`, check again, approve `pypi`, and write the
-   GitHub release from the changelog.
+5. Push the tag `v<version>` and approve `testpypi`. TestPyPI skips a version it already
+   holds, so compare the hash of its wheel with `SHA256SUMS.txt` from the tag's build before
+   approving `pypi`. Then write the GitHub release from the changelog.

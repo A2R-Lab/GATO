@@ -37,7 +37,7 @@ res = solver.solve(x0, goals, xu_warm=res.xu)        # warm start from the last 
 print(res.u0(0), res.stats.sqp_iters, res.solve_time_us)
 ```
 
-The eight problems solve at once, one CUDA block each. Inputs may be NumPy, PyTorch or JAX
+The eight problems solve at once. Inputs may be NumPy, PyTorch or JAX
 arrays and the result comes back as the same kind. CUDA tensors stay on the device.
 
 ## Control
@@ -45,8 +45,9 @@ arrays and the result comes back as the same kind. CUDA tensors stay on the devi
 ```python
 arm = gato.BSQP(gato.robot_urdf("indy7"), batch_size=1, N=32, dt=0.01, plant_type="indy7")
 controller = gato.MPCController(arm)     # owns the warm start and the joint-limit rows
-controller.reset(x)                      # x: the measured [q, qd]
-step = controller.step(x, reference)     # reference: the tool target per knot, 6 N values
+x, reference = x0[0], goals[0]           # the measured [q, qd] and the tool target per knot, 6 N values
+controller.reset(x)
+step = controller.step(x, reference)
 u = step.u                               # the torque to apply
 ```
 

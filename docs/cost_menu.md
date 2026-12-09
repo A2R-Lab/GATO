@@ -25,10 +25,12 @@ and costs microseconds. Weights, bounds and activations change by applying the m
 A term is a `Term(weight, target, activation, eps, lower, upper)`, and the two linear
 features are `LinearTerm`s with `A` and `b`. Weights are per entry and nonnegative. The
 target of `input` may be `"gravity"` with `CostMenu.q_ref`, so that holding the arm against
-gravity is not priced as effort.
+gravity is not priced as effort. `input` and `linear_u` act on the actuated torques only,
+also on a contact-force module whose control includes wrench slots.
 
 Every value is per knot. Give it with the term's size to use it at every knot, with shape
 (N, size) to vary it over the horizon, or (B, N, size) to vary it per batch entry.
+Activation names and `eps` are shared across the batch.
 
 ## Activations
 
@@ -63,11 +65,17 @@ imu and four feet.
 ## Floating base
 
 Fixed-base robots and free-flyer robots with single-axis joints carry the menu
-(`BSQP.cost_menu_available`). On a floating base the `state` target is a stored state with
-the base pose as position and quaternion, and its weights and bounds are indexed in the
-tangent: three base position rows, three base orientation rows, the joints, then the
-velocities. `input` covers the actuated torques, and the gravity target is refused. Cost
-frame 0 is the imu on the Go2, so `frame_pos`, `orientation` and `velocity` act on the base.
+(`BSQP.cost_menu_available`). On a floating base the widths differ from the table above:
+
+| Quantity | Width | On the Go2 |
+|---|---|---|
+| `state` target, a stored state with the base pose as position and quaternion | nq + nv | 37 |
+| `state` weights and bounds, in the tangent: base position, base orientation, joints, velocities | 2 nv | 36 |
+| `linear_x`, acting on `[q_joints; qd]` | 2 nv - 6 | 30 |
+| `input` and `linear_u`, the actuated torques | nv - 6 | 12 |
+
+The base rows of `state` take no bound, and the gravity target is refused. Cost frame 0 is
+the imu on the Go2, so `frame_pos`, `orientation` and `velocity` act on the base.
 
 ## The centre-of-mass term
 

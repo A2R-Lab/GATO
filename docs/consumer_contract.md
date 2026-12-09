@@ -63,14 +63,21 @@ values per knot, the tool target followed by three zeros.
 - The solver does keep multipliers, ADMM state and the adapted trust-region weight.
   `reset_dual()`, `reset_rho()` and `reset()` clear them.
 - The measured state is a hard initial condition.
-- Solves are bit-deterministic and batch entries are independent.
+- Solves are bit-deterministic. Batch entries do not exchange data, but the batch runs its SQP
+  iterations together, so a stopping test or a time budget applies to the batch as a whole.
 
-Arrays may be NumPy, PyTorch or JAX, and the result is the same kind. CUDA tensors are read
-in place and `xu` returns on the device through DLPack, bit-identical to the host path.
-Residency gives interoperability and avoids host copies. It did not reduce call latency in
-our measurements, where a PyTorch call took 1.0 to 1.4 times the NumPy call and a JAX call
-1.4 to 3.5 times. Calls use the default CUDA stream, so synchronize PyTorch work on other
-streams first.
+<a id="host-and-device-replay-on-october-20"></a>
+Arrays may be NumPy, PyTorch or JAX, and the result is the same kind. A contiguous float32
+CUDA tensor is read in place, any other is converted on the device first, and `xu` returns
+on the device through DLPack, bit-identical to the host path. Residency gives
+interoperability and avoids host copies. Do not expect lower call latency from it. Calls use
+the default CUDA stream. The JAX path waits for its inputs, and PyTorch work on another
+stream must be synchronized by the caller.
+
+`MPCController.step` on CUDA inputs keeps its warm start on the device. The same resident
+sequence is available on the solver: `hold_warm` or `set_warm`, then `solve_warm` and
+`shift_warm`, with `get_warm` to inspect. A device warm start must live on the solver's
+device.
 
 `SolverParams.linsys` is `"pcg"`, `"bdsv"` (a direct block Cholesky) or `"bdsv_first"`. Left
 unset, a fixed base uses PCG below 256 knots and the direct solve from 256, and a floating
@@ -85,10 +92,13 @@ integrator is the module's too: trapezoidal on a fixed base, semi-implicit Euler
 floating base, RK4 in the `rk4` variant. `BSQP.integrator` names it and `sim_forward` runs
 it. Compare a plan against `sim_forward`, not against another simulator's step.
 
-`SolveResult.converged` is 1 when the linear system's initial residual was already below the
-linear solver's tolerance. That is a stationarity test of the linearized problem. It tests
-neither the dynamics defect nor the row violations. Read `stats.defect` (with
-`defect_telemetry`), `stats.row_max_violation` and `gato.certificate` for those.
+`result.stats.kkt_converged[b]` is 1 when the linear system's initial residual was already
+below the linear solver's tolerance. That is a stationarity test of the linearized problem,
+and it is off under ADMM's fixed budget. It tests neither the dynamics defect nor the row
+violations. `stats.defect` reports the defect when `defect_telemetry` is on,
+`stats.row_max_violation` the row violations, and `gato.certificate.certify` checks the row
+residuals and, given multipliers, their signs and complementarity. None of these certifies
+the nonlinear problem.
 
 ## Controller step
 
@@ -104,18 +114,20 @@ installs nothing and leaves existing rows alone. `"admm"`, `"barrier"`, `"al"` a
 limits on hardware remain the caller's.
 
 `step(x, reference, budget_s=...)` starts another SQP iteration only while the time spent
-plus that iteration's predicted cost fits the budget. At least one iteration runs and the
-cut is at an iteration boundary, so the budget holds to within one iteration. It is not a
-hard deadline: at a budget of 60% of the unbudgeted median, more than half the calls still
-ran over. `iterations`, `budget_hit` and `wall_s` report what happened.
+plus that iteration's predicted cost fits the budget. At least one iteration always runs and
+the check is at iteration boundaries, so a call can overrun: neither host work nor the cost
+of the running iteration is bounded. It is not a hard deadline. `iterations`, `budget_hit`
+and `wall_s` report what happened.
 
 ## Floating base
 
 The state is `[p; quaternion xyzw; q_joints; v]` and each knot's tangent is
 `[v_lin; omega; dq_joints; dv]`. The dynamics defect at a knot is GRiD's state difference
 between the stepped state and its successor, with the logarithm on the base, and the row is
-normalized by the successor's difference Jacobian. `BSQP.get_lambda()` returns the
-multipliers in these row coordinates, shape (B, N + 2, 2 nv).
+normalized by the successor's difference Jacobian `D_2`. `BSQP.get_lambda()` returns the
+multipliers of the last linearization in these row coordinates, shape (B, N + 2, 2 nv),
+with the first and last slots unused. The covector of the raw defect is
+`-solve(D_2ᵀ, lambda)` at the same anchors.
 
 On a contact-force module `BSQP.contact_frames` lists the baked frames and
 `fc_slots(frame, "n"|"f")` gives a frame's six wrench slots or one half. The wrenches are
@@ -123,13 +135,18 @@ world-aligned about the frame origin. They are the model's account of contact, n
 
 ## C++/CUDA interface
 
-`BSQP<T>` in `gato/bsqp/bsqp.cuh` is the header-only solver that the Python class wraps. It
-takes the constructor arguments of `SolverParams` and the same `enable_limit_*`, `add_*` and
-`set_*` calls on host pointers, and `solve(d_xu, ProblemInputs)` on device pointers you own:
+`BSQP<T>` in `gato/bsqp/bsqp.cuh` is the header-only solver that the Python class wraps. Its
+constructor takes the numerical parameters of `SolverParams` explicitly. Its cost and
+constraint calls mirror the Python ones on host pointers, some under another name
+(`add_lin_u_group` for `add_lin_u_rows`). `solve(d_xu, ProblemInputs)` works on device
+pointers you own:
 `d_x_s_batch` (B, nx), `d_reference_traj_batch` (B, 6N) and the plan in the Python layout,
 warm start in and solution out. Plant, horizon and variant are compile-time (`KNOT_POINTS`,
 `GATO_PLANT_NAME`, `GATO_PLANT_HEADER`). `python -m gato.paths --robot R --N N` prints the
-include directories, defines and flags.
+include directories, defines and flags, and
+[`examples/cpp/batched_solve.cu`](../examples/cpp/batched_solve.cu) is a complete program.
+`set_time_budget_us` sets the time budget, and `SQPStats` in the same header lists what a
+solve reports.
 
 ```sh
 cmake -S examples/cpp -B build-cpp -DGATO_ROBOT=indy7 -DGATO_N=32
@@ -152,7 +169,7 @@ Stable, with changes announced in the changelog:
 
 Experimental, and free to change:
 
-- `IdentifiedWrenchSampler` and `CEMForceEstimator`
+- `IdentifiedWrenchSampler`, the batch-one wrench identifier and `CEMForceEstimator`
 - Go2 gait scheduling (`GaitSchedule`, `GaitProgrammer`)
 - `gato.linsys_autotune`, `gato.certificate` and `ArmTrackEnv`
 

@@ -6,11 +6,11 @@ robot or combination of features.
 
 | Capability | Tested on | Limit |
 |---|---|---|
-| Batched fixed-base solves, PCG and direct linear solvers, warm starts | Indy7 and iiwa14 at 8 to 128 knots; FR3, Gen3 and UR5e at 64 | Other horizons and tunings need their own validation |
+| Batched fixed-base solves, PCG and direct linear solvers, warm starts | Indy7 and iiwa14 at 8, 16, 32, 46, 64 and 128 knots; FR3, Gen3 and UR5e at 64 | Other horizons and tunings need their own validation |
 | Controller, policy, and PyTorch and JAX device arrays | Closed loops gated bit-identical between host and device paths | A hypothesis batch scores on the host |
 | URDF code generation and local builds | Every shipped robot and a custom-robot build | NVIDIA CUDA only. Wheels carry no compiled modules |
 | Limit boxes, tool rows, linear and conic control rows, collision and contact-position rows | Derivative, residual and mechanism tests; a closed-loop velocity box on a simulated arm | A finite-budget solve need not be feasible. Enforcement needs a horizon that can brake, 32 knots or more |
-| `fc`, `eh` and `rk4` variants | 16-knot modules on the Indy7, iiwa14 and Go2 | Variants do not combine. The exact Hessian helps some tasks only |
+| `fc`, `eh` and `rk4` variants | 16-knot modules: `fc` on the Indy7, iiwa14 and Go2, `eh` on the Indy7 and iiwa14, `rk4` on the iiwa14 and Go2 | Variants do not combine. The exact Hessian helps some tasks only |
 | Go2 floating base, standing with contact forces, centre-of-mass term | 16-knot modules, MuJoCo standing | Standing is not walking. Longer horizons are untested |
 | Gait schedule, foot masks and swing targets | Solver-level foot lift | The schedule is given, not discovered. Closed-loop weight shift and foot lift are in development |
 
@@ -39,12 +39,13 @@ A feature a module does not carry is refused with an error naming it.
 - Contact wrenches of the `fc` variant describe the model's contact forces. Apply
   `StepResult.u` or `SolveResult.u0()` only.
 - Internal solve time and `MPCController.step` wall time have different boundaries, and
-  neither covers a whole robot cycle. A time budget limits SQP iterations to within one
-  iteration. It is not a real-time guarantee.
+  neither covers a whole robot cycle. A time budget is checked at iteration boundaries. It
+  is not a real-time guarantee.
 - One solver instance runs one solve at a time, on the default CUDA stream.
 - The published figures describe the paper's experiments, not the latest code. See the
   [figure protocols](../examples/paper-figures/README.md).
-- MuJoCo is pinned below 3.14 because of a URDF compilation crash in newer releases.
+- MuJoCo is pinned below 3.14. Release 3.14.0 crashed compiling the Go2 URDF, and later
+  releases are untested.
 
 ## What the receipt proves
 

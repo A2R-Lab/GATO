@@ -42,11 +42,12 @@ PAGES = {
     "CHANGELOG.md": "changelog",
     "examples/paper-figures/README.md": "paper_figures",
 }
-# Anchors that pages under examples/ still link to after their sections were shortened.
-# examples/ is in the receipt fingerprint, so those links move with the next receipt.
-MOVED_ANCHORS = {
-    ("consumer_contract", "host-and-device-replay-on-october-20"): "solve-interface",
-    ("constraints", "torque-saturation-development-comparison"): "enable_limit_admmrho-iters",
+# Anchors that pages under examples/ (in the receipt fingerprint) and the project page still
+# use after their sections were shortened. The destination pages carry an <a id> with the old
+# name, which MyST does not index, so links to them are emitted as plain HTML.
+ALIAS_ANCHORS = {
+    ("consumer_contract", "host-and-device-replay-on-october-20"),
+    ("constraints", "torque-saturation-development-comparison"),
 }
 LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(\s+\"[^\"]*\")?\)")
 
@@ -67,7 +68,8 @@ def rewrite_links(text, source_rel, assets=None):
         except ValueError:
             raise SystemExit(f"{source_rel}: link {target!r} leaves the repository")
         if rel in PAGES:
-            anchor = MOVED_ANCHORS.get((PAGES[rel], anchor), anchor)
+            if (PAGES[rel], anchor) in ALIAS_ANCHORS and not bang:
+                return f'<a href="{PAGES[rel]}.html#{anchor}">{label}</a>'
             return f"{bang}[{label}]({PAGES[rel]}.md{'#' + anchor if anchor else ''}{title})"
         if not resolved.exists():
             raise SystemExit(f"{source_rel}: link {target!r} -> {rel} does not exist")
