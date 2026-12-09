@@ -4,7 +4,7 @@ The public surface is `import gato`: the solver (`BSQP`), its configuration
 (`SolverParams`), the controller and policy layers, the hypothesis batch, the
 task generators, the simulation worlds, the robot builder and the dynamics
 fingerprint. Everything below is rendered from the docstrings in the installed
-package; the conventions they rely on are in the [consumer contract](consumer_contract.md).
+package. The conventions they rely on are in [Conventions](consumer_contract.md).
 
 ## Solver
 

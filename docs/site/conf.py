@@ -44,15 +44,14 @@ napoleon_google_docstring = True
 napoleon_numpy_docstring = True
 
 html_theme = "pydata_sphinx_theme"
+templates_path = ["_templates"]
+html_sidebars = {"**": ["sidebar-pages"]}      # every page, grouped, in the left sidebar
 html_title = f"GATO {release}"
 html_static_path = []
 html_show_sourcelink = False
 html_theme_options = {
     "github_url": "https://github.com/A2R-Lab/GATO",
-    "external_links": [
-        {"name": "Project page", "url": "https://a2r-lab.org/GATO/"},
-        {"name": "PyPI", "url": "https://pypi.org/project/gato-mpc/"},
-    ],
+    "navbar_center": [],                          # the pages live in the sidebar, not the top bar
     "navbar_end": ["theme-switcher", "navbar-icon-links"],
     "show_toc_level": 2,
     "navigation_with_keys": False,

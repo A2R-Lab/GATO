@@ -31,22 +31,22 @@ GITHUB_TREE = "https://github.com/A2R-Lab/GATO/tree/main/"
 # repository markdown -> site page (the page's title is the file's own heading)
 PAGES = {
     "README.md": "readme",
-    "docs/README.md": "guide",
-    "docs/status.md": "status",
-    "docs/consumer_contract.md": "consumer_contract",
-    "docs/controller_timing_records.md": "controller_timing_records",
-    "docs/constraints.md": "constraints",
-    "docs/constraint_studies.md": "constraint_studies",
-    "docs/cost_menu.md": "cost_menu",
-    "docs/merit_timing.md": "merit_timing",
-    "docs/development.md": "development",
-    "docs/figure-refresh-2026-10-01.md": "figure_refresh",
-    "docs/archaeology.md": "archaeology",
-    "docs/website.md": "website",
     "examples/README.md": "examples",
-    "examples/paper-figures/README.md": "paper_figures",
+    "docs/robots.md": "robots",
+    "docs/constraints.md": "constraints",
+    "docs/cost_menu.md": "cost_menu",
+    "docs/consumer_contract.md": "consumer_contract",
+    "docs/status.md": "status",
+    "docs/development.md": "development",
     "gato/dynamics/README.md": "dynamics",
     "CHANGELOG.md": "changelog",
+    "examples/paper-figures/README.md": "paper_figures",
+}
+# Anchors that pages under examples/ still link to after their sections were shortened.
+# examples/ is in the receipt fingerprint, so those links move with the next receipt.
+MOVED_ANCHORS = {
+    ("consumer_contract", "host-and-device-replay-on-october-20"): "solve-interface",
+    ("constraints", "torque-saturation-development-comparison"): "enable_limit_admmrho-iters",
 }
 LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(\s+\"[^\"]*\")?\)")
 
@@ -67,6 +67,7 @@ def rewrite_links(text, source_rel, assets=None):
         except ValueError:
             raise SystemExit(f"{source_rel}: link {target!r} leaves the repository")
         if rel in PAGES:
+            anchor = MOVED_ANCHORS.get((PAGES[rel], anchor), anchor)
             return f"{bang}[{label}]({PAGES[rel]}.md{'#' + anchor if anchor else ''}{title})"
         if not resolved.exists():
             raise SystemExit(f"{source_rel}: link {target!r} -> {rel} does not exist")
@@ -116,7 +117,7 @@ def receipt_page():
         "GPU correctness is attested by a signed [pytest-gpu-proof](https://github.com/A2R-Lab/pytest-gpu-proof)",
         "receipt committed at the repository root (`gpu-proof.json`) and verified without a GPU by the",
         "`verify-gpu-proof` workflow on every push. This page is generated from the committed receipt at",
-        "documentation build time. [What the receipt does and does not attest](consumer_contract.md#5-what-the-gpu-proof-receipt-does-and-does-not-attest)",
+        "documentation build time. [What the receipt proves](status.md#what-the-receipt-proves)",
         "and [how one is produced](development.md#signed-receipt) are in the reference pages.",
         "",
         "## Current receipt",
@@ -176,6 +177,7 @@ def assemble():
     (SRC / "receipt.md").write_text(receipt_page())
     for name in ("conf.py", "index.md", "api.md"):
         shutil.copyfile(HERE / name, SRC / name)
+    shutil.copytree(HERE / "_templates", SRC / "_templates", dirs_exist_ok=True)
     return SRC
 
 

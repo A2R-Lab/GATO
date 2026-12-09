@@ -275,7 +275,7 @@ SSOT for GATO and MPCGPU: `docs/open-tasks/open_todos_2026-10-01.md`.
 ## Website
 
 The project page is the `gh-pages` branch; any push to it republishes http://a2r-lab.org/GATO/
-automatically. See `docs/website.md`.
+automatically. See `docs/development.md`.
 
 ## Commit style
 

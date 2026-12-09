@@ -12,7 +12,7 @@ examples, paper-figures and dynamics READMEs, the CHANGELOG), a receipt page gen
   into the site and served with its pages, not linked to GitHub's file viewer. It writes `receipt.md` and runs Sphinx
   with warnings as errors into `_build/html`. `python docs/site/build.py` builds locally with
   the `[docs]` extra installed; `test/test_docs_site.py` runs the same build in the host tier.
-- `conf.py`, `index.md` and `api.md` are the site's own sources. Everything else is edited in
+- `conf.py`, `index.md`, `api.md` and `_templates/` are the site's own sources. Everything else is edited in
   place in the repository, never here.
 - `.github/workflows/docs.yml` builds on pull requests and, on `main`, deploys the assembled
   site (landing from `gh-pages`, this tier under `/docs/`). `gh-pages-workflow.yml` is the
