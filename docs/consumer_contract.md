@@ -1,12 +1,14 @@
 # Conventions
 
-What an integration depends on: frames, limits, cost semantics, the solve and controller
-calls, and which parts of the API are stable. The tested scope is in
+This page states what an integration depends on: frames, limits, cost semantics, the solve
+and controller calls, and which parts of the API are stable. The tested scope is in
 [feature status](status.md).
 
 ## Check your model first
 
-Before closing a loop against your own simulator, check that it models the same robot:
+Before closing a loop against your own simulator, check that it models the same robot. The
+reference table is `test/dynamics_fingerprint.json` in the repository, so run this from a
+source checkout:
 
 ```python
 import gato.fingerprint as fp
@@ -22,10 +24,12 @@ A simulator that models rotor inertia shows up here. Register the robot with
 ## Frames, gravity and limits
 
 - The tool frame is the URDF `ee_frame`, including the origin of its fixed joint.
-  `BSQP.ee_pos(q)` returns the point the cost tracks.
+  `BSQP.ee_pos(q)` returns the point the cost tracks. It needs Pinocchio.
 - Gravity is -9.81 along world z.
-- The limit barriers use the URDF limits shrunk by 0.1 on each side, in the units of each
-  table (rad, rad/s, N m). A reference inside the URDF limits can sit outside the barrier's.
+- The limit barriers and the [limit rows](constraints.md) use the URDF limits shrunk by 0.1
+  on each side, in the units of each table (rad, rad/s, N m). A reference inside the URDF
+  limits can sit outside them, and a reported row violation is measured against the shrunk
+  box.
 - A side without a bound is unbounded: a continuous joint, the coordinates of a planar base,
   or a missing `lower`, `upper`, `velocity` or `effort`. A continuous joint is one angle and
   does not wrap.
@@ -56,15 +60,18 @@ defaults are the one-iteration real-time setting (`max_sqp_iters=1`).
 
 `solve(x, reference, xu_warm=None)` takes arrays with a leading batch dimension. A plan is
 `[x_0, u_0, x_1, u_1, ..., x_{N-1}]`, of length `N (nx + nu) - nu`. The reference holds six
-values per knot, the tool target followed by three zeros.
+values per knot: the tool target in metres in the world frame, then three reserved slots left
+at zero.
 
 - The solver keeps no trajectory. `xu_warm=None` starts from a hold at `x`. Pass the last
   `SolveResult.xu` to warm-start. Your arrays are never modified.
 - The solver does keep multipliers, ADMM state and the adapted trust-region weight.
   `reset_dual()`, `reset_rho()` and `reset()` clear them.
 - The measured state is a hard initial condition.
-- Solves are bit-deterministic. Batch entries do not exchange data, but the batch runs its SQP
-  iterations together, so a stopping test or a time budget applies to the batch as a whole.
+- Solves are bit-deterministic. A solve under a time budget is deterministic given the number
+  of iterations it ran, and that number depends on the clock. Batch entries do not exchange
+  data, but the batch runs its SQP iterations together, so a stopping test or a time budget
+  applies to the batch as a whole.
 
 <a id="host-and-device-replay-on-october-20"></a>
 Arrays may be NumPy, PyTorch or JAX, and the result is the same kind. A contiguous float32
@@ -77,14 +84,30 @@ stream must be synchronized by the caller.
 `MPCController.step` on CUDA inputs keeps its warm start on the device. The same resident
 sequence is available on the solver: `hold_warm` or `set_warm`, then `solve_warm` and
 `shift_warm`, with `get_warm` to inspect. A device warm start must live on the solver's
-device.
+device. It is used as given apart from its knot-0 state: on a floating base the host path
+replaces warm-start knots whose base quaternion is degenerate by the measured state, and the
+device path does not.
 
 `SolverParams.linsys` is `"pcg"`, `"bdsv"` (a direct block Cholesky) or `"bdsv_first"`. Left
-unset, a fixed base uses PCG below 256 knots and the direct solve from 256, and a floating
-base uses the direct solve. `MPCController(linsys="auto")` picks per step: a cold step, by
-prediction error or a PCG solve that hit its cap, takes one direct solve. Where PCG does not
-fit the device's shared memory (`BSQP.pcg_ok` is False) the direct solve runs at every
-horizon.
+unset on a raw `BSQP`, a fixed base uses PCG below 256 knots and the direct solve from 256,
+and a floating base uses the direct solve. Where PCG does not fit the device's shared memory
+(`BSQP.pcg_ok` is False) the direct solve runs at every horizon, and an explicit PCG request
+raises.
+
+The linear solver that runs is not always the one requested:
+
+- An augmented-Lagrangian group, the exact Hessian or the cost curvature runs the direct solve
+  whatever `linsys` says.
+- While any ADMM group is active, `linsys` is not read. The inner loop uses the solver of
+  [`set_admm_linsys`](constraints.md#set_admm_linsysmode), which is PCG by default on a raw
+  `BSQP`, also when an augmented-Lagrangian group or the exact Hessian is active beside it.
+- `MPCController` writes both settings on the solver it is given. With `linsys=None` on a
+  fixed base below 256 knots it runs the per-step policy `"auto"`: PCG, and one direct solve on
+  a cold step, judged by the prediction error or a PCG solve that hit its cap. With
+  `admm_linsys=None` it picks the ADMM inner solver by horizon. Pass both arguments to keep a
+  choice made on the solver. On a fixed-base arm the controller installs ADMM limit rows by
+  default, so there the ADMM inner solver is the one that runs.
+- `stats.linsys` reports the requested mode, not the solver that ran.
 
 The control width is the module's `nu`. On a contact-force module it includes the wrench
 slots, so read the applied control with `SolveResult.u0()` or `control_at(k)`. The
@@ -93,8 +116,8 @@ floating base, RK4 in the `rk4` variant. `BSQP.integrator` names it and `sim_for
 it. Compare a plan against `sim_forward`, not against another simulator's step.
 
 `result.stats.kkt_converged[b]` is 1 when the linear system's initial residual was already
-below the linear solver's tolerance. That is a stationarity test of the linearized problem,
-and it is off under ADMM's fixed budget. It tests neither the dynamics defect nor the row
+below a fixed 1e-6, which is not `pcg_tol`. That is a stationarity test of the linearized
+problem, and it stays 0 while any ADMM group is active. It tests neither the dynamics defect nor the row
 violations. `stats.defect` reports the defect when `defect_telemetry` is on,
 `stats.row_max_violation` the row violations, and `gato.certificate.certify` checks the row
 residuals and, given multipliers, their signs and complementarity. None of these certifies
@@ -103,7 +126,8 @@ the nonlinear problem.
 ## Controller step
 
 `MPCController.step(x, reference)` runs one solve from the measured state, warm-started from
-the previous plan shifted by one knot, and returns a `StepResult`. `u` is the actuated
+the previous plan shifted by one knot, and returns a `StepResult`. Call it once per `dt` and
+advance the reference window by one knot per call. `u` is the actuated
 control to apply, `solve` the raw result, and `limits` and `row_viol` the mechanism in force
 and the plan's violation per row group.
 
@@ -116,8 +140,8 @@ limits on hardware remain the caller's.
 `step(x, reference, budget_s=...)` starts another SQP iteration only while the time spent
 plus that iteration's predicted cost fits the budget. At least one iteration always runs and
 the check is at iteration boundaries, so a call can overrun: neither host work nor the cost
-of the running iteration is bounded. It is not a hard deadline. `iterations`, `budget_hit`
-and `wall_s` report what happened.
+of the running iteration is bounded. It is not a hard deadline, and it has an effect only
+with `max_sqp_iters` above 1. `iterations`, `budget_hit` and `wall_s` report what happened.
 
 ## Floating base
 
@@ -145,8 +169,9 @@ warm start in and solution out. Plant, horizon and variant are compile-time (`KN
 `GATO_PLANT_NAME`, `GATO_PLANT_HEADER`). `python -m gato.paths --robot R --N N` prints the
 include directories, defines and flags, and
 [`examples/cpp/batched_solve.cu`](../examples/cpp/batched_solve.cu) is a complete program.
-`set_time_budget_us` sets the time budget, and `SQPStats` in the same header lists what a
-solve reports.
+`set_time_budget_us` sets the time budget (0 turns it off). `ProblemInputs` and `SQPStats`,
+which lists what a solve reports, are in `gato/types.cuh`. A variant build adds one define,
+which `python -m gato.paths --robot R --N N --variant V` prints with the rest.
 
 ```sh
 cmake -S examples/cpp -B build-cpp -DGATO_ROBOT=indy7 -DGATO_N=32

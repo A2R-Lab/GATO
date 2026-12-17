@@ -13,7 +13,7 @@ run the [examples](examples.md).
 | [Robots](robots.md) | Shipped robots, your own URDF, module variants, the floating base |
 | [Constraints](constraints.md) | Joint limits, cones, collision and Cartesian rows |
 | [Cost menu](cost_menu.md) | Objectives beyond quadratic tracking |
-| [API reference](api.md) | Every public class and function, from the docstrings |
+| [API reference](api.md) | The solver, controller, simulators and builder, from the docstrings |
 | [Conventions](consumer_contract.md) | What an integration depends on, and what is stable |
 | [Feature status](status.md) | What is tested, what is experimental, operating limits |
 | [Development](development.md) | Build, tests, the signed receipt, releasing |

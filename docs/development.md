@@ -4,11 +4,12 @@
 
 `./tools/install.sh --test --dev` creates the project-local `.venv` with the pinned
 `grid-rbd` wheel, Pinocchio, MuJoCo, SciPy, gymnasium, pytest and pytest-gpu-proof. Use that
-`.venv` for tests, receipts and timing. `--examples` adds PyTorch and the visualization
-stack, and `--all` installs everything.
+`.venv` for tests, receipts and timing. `--examples` adds the plotting, visualization and
+notebook stack, and `--all` installs everything.
 
 GRiD and GLASS arrive through one released wheel, `grid-rbd`, pinned to an exact version in
-`pyproject.toml` and `python/gato/_grid.py`. After changing the pin, run
+`pyproject.toml` and `python/gato/_grid.py`. GATO refuses any other installed version, so it
+does not share an environment with a different GRiD. After changing the pin, run
 `python tools/regen_grid.py` and `pytest test/test_codegen.py`. The generated
 `gato/dynamics/<robot>/grid.cuh` must regenerate byte-identically and is never edited by
 hand. Then rebuild the modules.
@@ -25,8 +26,9 @@ MODULES="indy7:8,16;go2:16:fc" JOBS=1 ./tools/build.sh   # explicit robot:N[:var
 ```
 
 `PLANT`, `KNOTS`, `ARCH` and `JOBS` (default 4) are environment overrides. `ARCH` is the CUDA
-architecture and defaults to the local GPU. A wrong architecture shows as frozen solves, not
-as a build error. Every translation unit includes the whole generated dynamics header, and
+architecture and defaults to the local GPU. A module built for another architecture can
+still load and run through the JIT with rounding-level differences, so the bitwise goldens
+fail. It is not a build error. Every translation unit includes the whole generated dynamics header, and
 one Go2 compile peaks near 7 GB of RAM, so cap the jobs. On a shared machine run builds and
 tests in a memory-capped scope:
 
@@ -36,13 +38,15 @@ JOBS=1 systemd-run --user --scope -p MemoryMax=36G -p MemorySwapMax=0 --same-dir
 ```
 
 `gato.build(...)` reconfigures `build/` for its own request, so rerun your usual configure
-after it or give it a `build_dir=`. CMake caches `MODULES`: pass `-DMODULES=""` or use a
-fresh build directory when returning to a `PLANT` by `KNOTS` build.
+after it or give it a `build_dir=`. CMake caches `MODULES`: run `./tools/build.sh --clean`,
+or pass `-DMODULES=""` to `cmake` directly, when returning to a `PLANT` by `KNOTS` build.
+After editing native sources, configure again before building. A module's source identity
+is stamped at configure time, and a module with a stale one is refused at load.
 
 | Setting | Read at | Effect |
 |---|---|---|
-| `GATO_MERIT_THREADS` | Build | Block size of the merit kernel, a multiple of 32. The default is 64, and 32 on sm_72 and sm_87 (Jetson) |
-| `GATO_ID_GRAD_SPILL` | Build | `1` keeps the scratch pool of the inverse-dynamics gradient in global memory, `0` in shared memory. Unset, the module decides by what fits. `1` is refused on floating-base and contact-force modules |
+| `GATO_MERIT_THREADS` | Build: `-DGATO_MERIT_THREADS=` for CMake, the environment for `gato.build` and for compiles from a wheel. `tools/build.sh` does not forward it | Block size of the merit kernel, a multiple of 32. The default is 64, and 32 on sm_72 and sm_87 (Jetson) |
+| `GATO_ID_GRAD_SPILL` | The environment, for `register_robot` and first-use compiles from a wheel only | `1` keeps the scratch pool of the inverse-dynamics gradient in global memory, `0` in shared memory. Unset, the module decides by what fits. `1` is refused on floating-base, contact-force and `rk4` modules |
 | `GATO_MERIT_FUSED=1` | Run time | One merit block per knot for all line-search candidates |
 
 Results are bit-identical under all three.
@@ -61,7 +65,7 @@ the same name.
 ```bash
 pytest -m "not gpu"           # host only: packaging, math, code generation
 pytest -m "gpu and not slow"  # solves, determinism, shapes, controller, constraints
-pytest                        # adds the slow tier: code generation for every robot, a build, kernel harnesses
+pytest                        # adds the slow GPU tests: a build and the kernel harnesses
 ```
 
 `test/test_parity_golden.py` solves fixed problems on every receipt module and compares the
@@ -70,7 +74,9 @@ something changed. Find the cause first with the numerical tests
 (`test_dynamics_fingerprint.py`, `test_f_ext.py`, `test_exact_hessian.py`,
 `test_rowgroups.py`), then rebaseline with `GATO_GOLDEN_REBASELINE=1` and say why in the
 commit message. `test/test_kernel_gates.py` builds and runs the standalone
-kernel harnesses in `test/cuda/`. A missing dependency is an error and never a skip.
+kernel harnesses in `test/cuda/`. A skip fails the receipt and CI (`test/expected_skips.txt`
+is empty), so treat a missing dependency as a broken environment. After a change to a
+kernel's shared memory, also run a solve under `compute-sanitizer --tool racecheck`.
 
 ## Signed receipt
 
@@ -78,7 +84,8 @@ GPU testing is recorded as a signed
 [pytest-gpu-proof](https://github.com/A2R-Lab/pytest-gpu-proof) receipt, `gpu-proof.json`,
 produced on a GPU machine and verified in CI without one. Its fingerprint covers `gato`,
 `python`, `test`, `tools`, `examples`, the build configuration and the CI workflows. A change
-there needs a new receipt before a push. A change to `docs/` or the README does not.
+there needs a new receipt before a push. A change to `docs/` or the README does not. A
+receipt expires after 30 days.
 
 1. Commit the source. The tree must be clean.
 2. Build the receipt modules: `./tools/build.sh --profile receipt`.

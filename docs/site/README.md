@@ -1,8 +1,8 @@
 # The documentation tier
 
 The public site has two tiers. The project page at <https://a2r-lab.org/GATO/> (the
-`gh-pages` branch: `index.html`, `static/`, the paper's figures and the dated current-code
-results) presents the work. This directory builds the reference tier served under
+`gh-pages` branch: `index.html`, `static/`, the paper's figures and the October 2026
+rerun) presents the work. This directory builds the reference tier served under
 <https://a2r-lab.org/GATO/docs/>: the repository's own markdown (README, `docs/*.md`, the
 examples, paper-figures and dynamics READMEs, the CHANGELOG), a receipt page generated from
 `gpu-proof.json`, and the API reference rendered from the docstrings.

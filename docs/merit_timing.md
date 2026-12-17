@@ -8,11 +8,13 @@ block per knot. It is off by default, and its results are bit-identical too.
 [rows behind the default](../examples/benchmarks/data/merit_timing/merit_timing_20261022.jsonl)
 are in the repository.
 
-On a fixed base the default linear solver is the direct solve from 256 knots
-(`gato.linsys_autotune.BDSV_HORIZON`) and the per-step policy below that. The rule comes
-from a Jetson AGX Orin sweep by Felix Mueh on the Indy7 at batches 1, 4 and 16, cold and
-warm, where the direct solve beat PCG from 256 knots and was about three times faster at
-512. On an RTX 5090 the same protocol on GATO 0.2.3, run on two nights, gave the same rule
-both times: the direct solve was faster from 256 knots at every batch from 1 to 256, and
-from 128 knots at batch 4 and above. The two linear solvers do not return identical iterates, and these comparisons apply
-no common accuracy test.
+On a fixed base, `SolverParams.linsys` left unset is PCG below 256 knots and the direct solve
+from 256 (`gato.linsys_autotune.BDSV_HORIZON`). `MPCController` adds its per-step policy
+below 256, and neither applies while ADMM rows are active
+([Conventions](consumer_contract.md#solve-interface)). The rule comes from a Jetson AGX Orin
+sweep by Felix Mueh on the Indy7 at batches 1, 4 and 16, cold and warm, where the direct
+solve beat PCG from 256 knots and was about three times faster at 512. On an RTX 5090, the
+same comparison on GATO 0.2.3 at 32 to 384 knots and batches 1 to 256 agreed in two runs:
+the direct solve was faster from 256 knots at every batch, and at 128 knots from batch 4.
+The two linear solvers do not return identical iterates, and these comparisons apply no
+common accuracy test.

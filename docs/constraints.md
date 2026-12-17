@@ -1,8 +1,10 @@
 # Constraints
 
 A row group is a set of rows `lo <= g(x, u) <= hi` bound to one mechanism. A solver holds
-up to eight groups: the three limit groups from the URDF (joint position, velocity and
-torque) once a mechanism is enabled, and appended groups in the remaining slots.
+up to eight groups. Enabling a limit mechanism installs groups 0, 1 and 2, the joint
+position, velocity and torque boxes, at the URDF limits shrunk by 0.1 (the
+[tables the barriers use](consumer_contract.md#frames-gravity-and-limits)). Appended groups
+take the remaining slots, and each append call returns its group index `g`.
 
 | Mechanism | Enable | Behavior |
 |---|---|---|
@@ -15,20 +17,34 @@ Rules that hold for every group:
 
 - Call `enable_limit_*` first and append other groups after it. The order is enforced,
   because enabling a mechanism reinstalls the limit groups and drops appended ones.
+  `disable_row_groups()` removes every group.
 - An appended group follows the active limit mechanism unless its `mech` argument names
   another, and mechanisms mix across groups. With no mechanism enabled an appended group
   only reports.
 - `rho` in these calls is a row penalty. It is not `SolverParams.rho`, the solver's
   regularization, which defaults to 0.01.
 - A penalty `rho` lands `rho CᵀC` on the Hessian block its rows touch. Choose it at that
-  block's scale, and divide by `‖C‖²` when the map is large.
+  block's scale, which `debug_setup_kkt` shows, and divide by `‖C‖²` when the map is large.
+- Any augmented-Lagrangian group, a limit group or an appended one, makes the whole solve use
+  the direct linear solver and stops the adaptation of the solver's regularization. If an
+  ADMM group is active too, the linear solver is the ADMM inner one, so call
+  `set_admm_linsys("bdsv_factor")`.
+- An appended group holds at most `nx` rows (12 on the Indy7), and a solver holds one
+  collision group.
 - Knot 0 is the measured state, so state rows start at knot 1. Control rows start at knot 0,
   because the first control is a decision.
-- `stats.row_max_violation` and `stats.row_sum_violation` give the true violation per group
-  and batch entry. `get_row_groups()`, `get_row_duals()` and `get_admm_state()` expose the
+- `stats.row_max_violation` and `stats.row_sum_violation`, of shape (groups, batch), give the
+  true violation per group and batch entry. `get_row_groups()`, `get_row_duals()` and `get_admm_state()` expose the
   rest.
 - No mechanism guarantees a feasible trajectory. Read the violations and check the simulated
   motion.
+
+```python
+solver.enable_limit_admm(rho_q=0.1, rho_qd=0.03, rho_u=1e-5)   # groups 0, 1, 2
+g = solver.add_lin_u_rows(C, d, lo, hi)                        # follows ADMM, returns its index
+res = solver.solve(x0, goals)
+print(res.stats.row_max_violation[g])                          # one value per batch entry
+```
 
 ## Mechanism comparison example
 
@@ -57,29 +73,41 @@ An OSQP-style inner loop inside each SQP iteration.
 | `eps_abs`, `eps_rel`, `check_every` | The residual exit of `set_admm_exit` | off |
 
 Give each box a penalty at the scale of its Hessian block. One penalty of 0.01 for all three
-holds a binding velocity box but over-regularizes the torques, and a feasible development
-figure-8 then tracked 25 to 65% worse. A penalty of 1 or more on the torque rows freezes the
+holds a binding velocity box but over-regularizes the torques: a figure-8 whose limits did
+not bind then tracked 25 to 65% worse. A penalty of 1 or more on the torque rows freezes the
 controls at the warm start.
 
 `MPCController` installs these rows itself on a fixed-base arm whose solver has none, with
 penalties 0.1, 0.03 and 1e-5 on the position, velocity and torque rows, a cap of 10 and the
-residual exit at `eps_rel` 1e-2. A solver the caller configured is left as it is,
-`limits="off"` installs nothing, and a raw `BSQP` never installs rows.
+residual exit at `eps_rel` 1e-2. The plant's position barrier stays on beside them. A solver
+that already has row groups keeps them, `limits="off"` installs nothing, and a raw `BSQP`
+never installs rows.
 
-With these defaults on 100 fresh scenarios per task on the Indy7 and iiwa14, a
+With these defaults on 100 held-out scenarios per task on the Indy7 and iiwa14, a
 step-reference pick-and-place held the simulated velocity at its limit at the 90th
-percentile, against two to three times the limit unconstrained. On a figure-8 on which no
-limit binds, the median tracking error at 64 knots was 0.0770 m against 0.0762 m
-unconstrained on the Indy7, and 0.0422 m against 0.0417 m on the iiwa14. On the FR3, Gen3
-and UR5e at 64 knots the default still commanded a torque above its limit in 14, 10 and 6
-of 100 pick-and-place episodes.
+percentile, against two to three times the limit unconstrained. The worst Indy7 scenario
+still peaked at 1.44 times the limit. On a figure-8 the median tracking error at 64 knots was
+0.0770 m against 0.0762 m unconstrained on the Indy7 and 0.0422 m against 0.0417 m on the
+iiwa14, and at 32 knots the Indy7 tracked 9% worse. On the FR3, Gen3 and UR5e at 64 knots
+the default still commanded a torque above its limit in 14, 10 and 6 of 100 pick-and-place
+episodes, up to 1.31 times on the FR3, and the Gen3 exceeded a velocity limit in four, up to
+1.42 times.
 
-In these tests a horizon under 32 knots at a 10 ms step could not brake in time.
+These were measured before 0.2 on a Pinocchio plant stepped at 1 ms and sampled at control
+ticks, so they bound neither the motion between samples nor the duration of an excess. Size
+a hardware safety margin from the worst case, not from the percentile.
+
+The horizon must be long enough to brake. On an Indy7 figure-8 with the velocity box
+tightened to 1 rad/s, 32 and 64 knots at a 10 ms step held the simulated velocity at 1.03 to
+1.04 rad/s, and 16 and 8 knots reached 1.10 and 1.19.
 
 <a id="torque-saturation-development-comparison"></a>
 Two controller options add margin. `limits_kw={"u_scale": s}` shrinks the planner's torque
-box to `s` times the URDF effort limits. `limits_kw={"u_clip": True}` projects the applied
-command onto the effort box after the solve and reports it in `StepResult.u_clipped`.
+box to `s` times its bounds. It is a planning margin, not enforcement: the command can still
+overshoot the shrunk box. `limits_kw={"u_clip": True}` projects the applied command onto the
+torque box after the solve and reports it in `StepResult.u_clipped`. The plan still
+overshoots, so the applied command and the plan then disagree by the clipped excess.
+Clipping the torque does not enforce the velocity limits.
 
 Row multipliers warm-start across solves and `reset_dual()` clears them. Equality rows
 restart every solve.
@@ -93,35 +121,37 @@ every ADMM group g,
     r_prim_g <= eps_abs + eps_rel * max|z_g|
     r_dual_g <= eps_abs + eps_rel * rho_g * max|z_g|
 
-`eps_rel = 1e-2` is the tested setting. On the tested arms the inner loop did not get closer
-than that within ten iterations, so a tighter tolerance spent the whole budget without
-better enforcement. The test runs on the
-device, and the host looks every `check_every` inner iterations to stop launching.
+`eps_rel = 1e-2` is the tested setting. The test runs on the device, and the host looks every
+`check_every` inner iterations to stop launching.
 `stats.admm_iters` and `stats.admm_linsys_iters` report the work.
 
 ### `set_admm_linsys(mode)`
 
-Linear solver of the ADMM inner loop. `"pcg"` runs a warm-started PCG solve per inner
-iteration. `"bdsv_factor"` factors the Schur matrix once per SQP iteration and back-solves
-per inner iteration. On the Indy7 and iiwa14, PCG was faster at 32 knots and the
-factorization at 64, where it also bounded the worst case. `MPCController` chooses by
-horizon (the factorization from 64 knots),
-and `admm_linsys="auto"` switches per tick on the prediction error.
+Linear solver of the ADMM inner loop. `"pcg"`, the default on a raw `BSQP`, runs a
+warm-started PCG solve per inner iteration. `"bdsv_factor"` factors the Schur matrix once per
+SQP iteration and back-solves per inner iteration. PCG's looser inner residual left transient
+box violations two to three times higher in the tested loops, so choose the factorization
+when the tightest enforcement matters more than speed. On the Indy7 and iiwa14 on an RTX
+5090, PCG was faster at 32 knots and the factorization at 64, where it also bounded the worst
+case. `MPCController` chooses by horizon (the factorization from 64 knots) and overwrites a
+setting made on the solver unless its `admm_linsys=` argument names one.
+`admm_linsys="auto"` switches per tick on the prediction error.
 
 ### `enable_limit_al(rho)`
 
 PHR augmented Lagrangian with `rho` = 1 by default. The multiplier update runs once per solve
 on the returned plan and only when the violation is feasible or improved, so warm-started
-repeat solves are the outer loop. While it is active the solve uses the direct linear solver
-and holds the solver's regularization fixed, and `SolverParams.rho` must be positive. Keep
+repeat solves are the outer loop. `SolverParams.rho` must be positive, and the side effects
+of an augmented-Lagrangian group listed at the top of this page apply. Keep
 the row penalty near 1 on the limit boxes. At 10 or more the single-precision factorization
 error destabilized closed-loop control on the tested arms with tight limits.
 
 ### `enable_limit_barrier(mu, delta)`
 
 A relaxed log barrier with a quadratic extension within `delta` of a bound, added to the
-plant's own limit barriers. Set `q_lim_cost`, `vel_lim_cost` and `ctrl_lim_cost` to zero for
-a clean comparison.
+plant's own [limit barriers](consumer_contract.md#frames-gravity-and-limits), of which the
+position one is on by default. Set `q_lim_cost`, `vel_lim_cost` and `ctrl_lim_cost` to zero
+for a clean comparison.
 
 ## Appended groups
 
@@ -138,6 +168,7 @@ barrier.
 A cone `‖g[1:]‖ <= g[0]` on `g = C u + d`, for example a friction cone on the contact force
 mapped through `pinv(J(q)ᵀ)`. `form="soc"` is the exact second-order cone. `form="pyramid"`
 replaces it with `facets` linear interval rows, inscribed (conservative) or circumscribed.
+It takes three-row cones only, and its rows count against the limit of `nx` per group.
 The exact cone divides `C` and `d` by the spectral norm of `C` unless `normalize=False`. The
 pyramid is not normalized. Use ADMM for a cone that binds during motion.
 The augmented Lagrangian enforces it only near a stationary contact.
@@ -151,9 +182,9 @@ only report, so pass `mech="al"` or `"admm"` to enforce them.
 
 ### `enable_ee_terminal_equality(target, rho)`
 
-Pins the tool position of the last knot to `target` under the active limit mechanism, ADMM
-or the augmented Lagrangian. On a solver with no mechanism enabled it only reports the
-error, so enable one first. A tested ADMM reach with `rho` 10 ended about 2 mm from the
+Pins the tool position of the last knot to `target`. It takes no `mech` argument: it is
+enforced under the augmented Lagrangian when any such group is active, otherwise under ADMM
+when an ADMM group is active, and otherwise it only reports the error. A tested ADMM reach with `rho` 10 ended about 2 mm from the
 target. Under the augmented Lagrangian keep `rho` near 1.
 
 ### `set_collision_environment(...)` and `enable_collision(mech, margin, rho, ...)`
@@ -182,22 +213,32 @@ sets the residual: on a stationary Indy7 with the row target displaced by 2 cm i
 at 10 and 0.8 mm at 1e3, and ADMM reached the same near 1e2. Rows that stiff can make the
 single-precision factorization fail. The solver then raises its regularization and retries.
 
+Closed loop is less forgiving than one solve. On the Go2 stand, the augmented Lagrangian at
+1e3 rejected every line-search step on 26 of 150 ticks and the base sagged 4 cm, and the ADMM
+variants lost the stand. A penalty of 100, the `GaitProgrammer` default, held it with a
+1.8 cm residual. The targets are local to the horizon, so the measured feet can drift in the
+world frame.
+
 ## Adjusting a group
+
+`g` is the group index: 0 to 2 for the limit boxes, or the value an append call returned.
 
 | Call | Effect |
 |---|---|
 | `set_row_group_bounds(g, lo, hi)` | New interval bounds. `lo == hi` is an equality |
 | `set_row_group_rho(g, rho)` | New penalty for one group |
-| `set_row_group_soft(g, sigma)` | Makes the rows elastic with weight `sigma`. Zero restores the hard rows. The reported violation stays the true one |
+| `set_row_group_soft(g, sigma)` | Makes the rows elastic: under the augmented Lagrangian the multiplier saturates at `sigma`, and under ADMM the projection is smoothed. Zero restores the hard rows. The reported violation stays the true one |
 | `set_admm_rho_adaptation(on)` | OSQP's residual-balancing rule on one scale shared by the ADMM groups. It helps rows on the state block, such as collision. Leave it off for a cone that conflicts with the task |
 | `set_admm_merit(on)` | Adds the ADMM constraint value to the line-search merit. Leave it off unless the constraint set is feasible along the path |
 
 ## Exact Hessian
 
 `set_exact_hessian(on)` adds the dynamics curvature to the stage Hessian and projects it to
-positive semidefinite. It needs the `eh` module variant and uses the direct linear solver.
+positive semidefinite. It needs the `eh` module variant and uses the direct linear solver
+unless an ADMM group is active.
 It helps tasks with a terminal tool target and is neutral or worse on joint-space targets.
-Pair it with the augmented Lagrangian, not with ADMM row groups.
+Pair it with the augmented Lagrangian, not with ADMM row groups. `MPCController` installs
+ADMM limit rows on a fixed-base arm by default, so give it `limits="al"` or `limits="off"`.
 
 `set_cost_curvature(on)` adds the exact curvature of the tool position term on the same
 path. It matters when the residual is large, as on a reach across the workspace, and it

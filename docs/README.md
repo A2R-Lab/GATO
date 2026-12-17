@@ -13,4 +13,4 @@ Published with the API reference at <https://a2r-lab.org/GATO/docs/>.
 | [Feature status](status.md) | What is tested, what is experimental, operating limits |
 | [Development](development.md) | Build, tests, the signed receipt, timing, releasing |
 | [Dynamics layer](../gato/dynamics/README.md) | The generated dynamics and how a robot is added to the tree |
-| [Paper figures](../examples/paper-figures/README.md) | One script per figure of the paper |
+| [Paper figures](../examples/paper-figures/README.md) | One script per reproducible figure of the paper (3, 4, 5 and 7) |

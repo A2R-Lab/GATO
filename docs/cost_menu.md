@@ -18,9 +18,9 @@ and costs microseconds. Weights, bounds and activations change by applying the m
 | `velocity` | Tool twist minus target, linear then angular, world axes | 6 |
 | `frame_pos_2` | Position of a second frame minus target | 3 |
 | `state` | `[q; qd]` minus target | nx |
-| `input` | Actuated torques minus target | nu |
+| `input` | Actuated torques minus target | actuated width |
 | `linear_x` | `A x + b` minus target | nx |
-| `linear_u` | `A u + b` minus target | nu |
+| `linear_u` | `A u + b` minus target | actuated width |
 
 A term is a `Term(weight, target, activation, eps, lower, upper)`, and the two linear
 features are `LinearTerm`s with `A` and `b`. Weights are per entry and nonnegative. The

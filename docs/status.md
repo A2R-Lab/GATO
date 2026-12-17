@@ -9,9 +9,9 @@ robot or combination of features.
 | Batched fixed-base solves, PCG and direct linear solvers, warm starts | Indy7 and iiwa14 at 8, 16, 32, 46, 64 and 128 knots; FR3, Gen3 and UR5e at 64 | Other horizons and tunings need their own validation |
 | Controller, policy, and PyTorch and JAX device arrays | Closed loops gated bit-identical between host and device paths | A hypothesis batch scores on the host |
 | URDF code generation and local builds | Every shipped robot and a custom-robot build | NVIDIA CUDA only. Wheels carry no compiled modules |
-| Limit boxes, tool rows, linear and conic control rows, collision and contact-position rows | Derivative, residual and mechanism tests; a closed-loop velocity box on a simulated arm | A finite-budget solve need not be feasible. Enforcement needs a horizon that can brake, 32 knots or more |
+| Limit boxes, tool rows, linear and conic control rows, collision and contact-position rows | Derivative, residual and mechanism tests; a closed-loop velocity box on a simulated arm | A finite-budget solve need not be feasible. Enforcement needs a horizon that can brake: 32 knots at 10 ms on the tested figure-8 |
 | `fc`, `eh` and `rk4` variants | 16-knot modules: `fc` on the Indy7, iiwa14 and Go2, `eh` on the Indy7 and iiwa14, `rk4` on the iiwa14 and Go2 | Variants do not combine. The exact Hessian helps some tasks only |
-| Go2 floating base, standing with contact forces, centre-of-mass term | 16-knot modules, MuJoCo standing | Standing is not walking. Longer horizons are untested |
+| Go2 floating base, standing with contact forces, centre-of-mass term | 16-knot modules, MuJoCo standing | Standing only. Longer horizons are untested |
 | Gait schedule, foot masks and swing targets | Solver-level foot lift | The schedule is given, not discovered. Closed-loop weight shift and foot lift are in development |
 
 ## Variants and features
