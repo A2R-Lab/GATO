@@ -38,6 +38,11 @@ A feature a module does not carry is refused with an error naming it.
   and a safety layer on hardware. See [constraints](constraints.md).
 - Contact wrenches of the `fc` variant describe the model's contact forces. Apply
   `StepResult.u` or `SolveResult.u0()` only.
+- On a floating base in single precision, the base integrator loses part of the translation
+  of a step when the base rotates by a small nonzero angle in that step: most of it between
+  1e-8 and 2e-7 rad, about 5% near 1e-6 rad and under 1% from 1e-5 rad. The cause is the
+  fast-math sine in the small-angle formulas, and the fix is in progress upstream in GLASS.
+  The tested standing loop stays outside that range. Fixed-base arms are not affected.
 - Internal solve time and `MPCController.step` wall time have different boundaries, and
   neither covers a whole robot cycle. A time budget is checked at iteration boundaries. It
   is not a real-time guarantee.
