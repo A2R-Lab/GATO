@@ -38,11 +38,15 @@ A feature a module does not carry is refused with an error naming it.
   and a safety layer on hardware. See [constraints](constraints.md).
 - Contact wrenches of the `fc` variant describe the model's contact forces. Apply
   `StepResult.u` or `SolveResult.u0()` only.
-- On a floating base in single precision, the base integrator loses part of the translation
-  of a step when the base rotates by a small nonzero angle in that step: most of it between
-  1e-8 and 2e-7 rad, about 5% near 1e-6 rad and under 1% from 1e-5 rad. The cause is the
-  fast-math sine in the small-angle formulas, and the fix is in progress upstream in GLASS.
-  The tested standing loop stays outside that range. Fixed-base arms are not affected.
+- On a floating base with the default single-precision fast-math build, one integration step
+  can misplace the base when the base rotates by a small nonzero angle in that step. On the
+  Go2 at 0.55 m/s and a 10 ms step, the position error was up to 90% of the translation of
+  the step for rotations between 2e-8 and 2e-7 rad, 5 to 6% between 1e-6 and 3e-6 rad, about
+  1% near 1e-5 rad and 0.05% at 1e-4 rad. The error depends on the rotation axis and the
+  angle, and these values are observations on one sweep, not bounds. In the 300-tick
+  standing test, none of the 4,500 planned intervals rotated by less than 1e-6 rad and 21
+  rotated by between 1e-6 and 1e-5 rad. The cause is the fast-math sine in the small-angle
+  formulas. Fixed-base arms do not use this integration step.
 - Internal solve time and `MPCController.step` wall time have different boundaries, and
   neither covers a whole robot cycle. A time budget is checked at iteration boundaries. It
   is not a real-time guarantee.

@@ -94,20 +94,29 @@ and a floating base uses the direct solve. Where PCG does not fit the device's s
 (`BSQP.pcg_ok` is False) the direct solve runs at every horizon, and an explicit PCG request
 raises.
 
-The linear solver that runs is not always the one requested:
+The linear solver that runs is not always the one requested. The first of these rules that
+applies decides:
 
-- An augmented-Lagrangian group, the exact Hessian or the cost curvature runs the direct solve
-  whatever `linsys` says.
-- While any ADMM group is active, `linsys` is not read. The inner loop uses the solver of
-  [`set_admm_linsys`](constraints.md#set_admm_linsysmode), which is PCG by default on a raw
-  `BSQP`, also when an augmented-Lagrangian group or the exact Hessian is active beside it.
-- `MPCController` writes both settings on the solver it is given. With `linsys=None` on a
-  fixed base below 256 knots it runs the per-step policy `"auto"`: PCG, and one direct solve on
-  a cold step, judged by the prediction error or a PCG solve that hit its cap. With
-  `admm_linsys=None` it picks the ADMM inner solver by horizon. Pass both arguments to keep a
-  choice made on the solver. On a fixed-base arm the controller installs ADMM limit rows by
-  default, so there the ADMM inner solver is the one that runs.
-- `stats.linsys` reports the requested mode, not the solver that ran.
+1. If any ADMM group is active, the ADMM inner solver runs and `linsys` is not read, also
+   when an augmented-Lagrangian group, the exact Hessian or the cost curvature is active
+   beside it. The inner solver is the one of
+   [`set_admm_linsys`](constraints.md#set_admm_linsysmode). On a raw `BSQP` it is PCG by
+   default, and the factored direct solve where PCG does not fit the device.
+2. Otherwise an augmented-Lagrangian group, the exact Hessian or the cost curvature runs the
+   direct solve whatever `linsys` says.
+3. Otherwise the requested `linsys` runs.
+
+`MPCController` writes both settings on the solver it is given. With `linsys=None` on a
+fixed base below 256 knots it runs the per-step policy `"auto"`: PCG, and one direct solve on
+a cold step, judged by the prediction error or a PCG solve that hit its cap. With
+`admm_linsys=None` it picks the ADMM inner solver by horizon, PCG below 64 knots and the
+factored direct solve from 64. An explicit argument comes before a tuned entry for the
+`task_tag`, which comes before these defaults, and a device where PCG does not fit runs the
+direct solves and refuses a PCG request. Pass both arguments to keep a choice made on the
+solver. On a fixed-base arm the controller installs ADMM limit rows by default, so there
+rule 1 applies.
+
+`stats.linsys` reports the requested mode, not the solver that ran.
 
 The control width is the module's `nu`. On a contact-force module it includes the wrench
 slots, so read the applied control with `SolveResult.u0()` or `control_at(k)`. The

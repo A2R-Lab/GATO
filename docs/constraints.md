@@ -25,10 +25,11 @@ Rules that hold for every group:
   regularization, which defaults to 0.01.
 - A penalty `rho` lands `rho CᵀC` on the Hessian block its rows touch. Choose it at that
   block's scale, which `debug_setup_kkt` shows, and divide by `‖C‖²` when the map is large.
-- Any augmented-Lagrangian group, a limit group or an appended one, makes the whole solve use
-  the direct linear solver and stops the adaptation of the solver's regularization. If an
-  ADMM group is active too, the linear solver is the ADMM inner one, so call
-  `set_admm_linsys("bdsv_factor")`.
+- Any augmented-Lagrangian group, a limit group or an appended one, stops the adaptation of
+  the solver's regularization, also beside an ADMM group. Without an ADMM group it makes the
+  whole solve use the direct linear solver. With one, the ADMM inner solver runs, so call
+  `set_admm_linsys("bdsv_factor")` to keep the direct solve. The order of precedence is in
+  [conventions](consumer_contract.md#solve-interface).
 - An appended group holds at most `nx` rows (12 on the Indy7), and a solver holds one
   collision group.
 - Knot 0 is the measured state, so state rows start at knot 1. Control rows start at knot 0,
