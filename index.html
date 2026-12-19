@@ -654,10 +654,10 @@
       Internal solver time per batched solve on a matched iiwa14 figure-eight benchmark. GATO is 4.4–7.2× faster than the multi-threaded QDLDL-based CPU solver and is faster than the October 1 MPCGPU baseline at batch sizes of four and above. This MPCGPU baseline predates its October 3 graph-driver update. The paper used Indy7, a different timing boundary and different hardware; these ratios are not directly comparable.
     </p>
 
-    <p class="code-note">An October 6 check on source <code>813c6e3</code> measured controller-call overhead of approximately 42–209 µs across the two arms and batches 1–128. The call excludes sensing, reference preparation and actuator I/O; it is not a whole robot-cycle deadline measurement. <a href="https://github.com/A2R-Lab/GATO/blob/main/docs/figure-refresh-2026-10-01.md#controller-call-boundaries-on-october-6">Timing boundaries and source details</a>.</p>
+    <p class="code-note">An October 6 check on source <code>813c6e3</code> measured controller-call overhead of approximately 42–209 µs across the two arms and batches 1–128. The call excludes sensing, reference preparation and actuator I/O; it is not a whole robot-cycle deadline measurement. <a href="https://github.com/A2R-Lab/GATO/blob/60a9597c774072c97785ef8ae13bb36a037b5262/docs/figure-refresh-2026-10-01.md#controller-call-boundaries-on-october-6">Timing boundaries and source details</a>.</p>
 
     <h3>Current defaults and device-array calls</h3>
-    <p>October 19–20 measurements cover the current constraint defaults and all five fixed-base arms. At N64 with default ADMM limits, one-iteration NumPy controller-call medians span 0.926–1.284 ms for batches 1 and 8. PyTorch and JAX device inputs preserve the plans but do not reduce call latency in this replay. Host pauses remain visible, including a 43 ms call with limits off; iteration budgets are not hard deadlines. These prescribed-input replays do not establish closed-loop feasibility or replace the paper comparisons. <a href="docs/consumer_contract.html#host-and-device-replay-on-october-20">Protocol, all-arm results and raw samples</a>.</p>
+    <p>October 19–20 measurements cover the current constraint defaults and all five fixed-base arms. At N64 with default ADMM limits, one-iteration NumPy controller-call medians span 0.926–1.284 ms for batches 1 and 8. PyTorch and JAX device inputs preserve the plans but do not reduce call latency in this replay. Host pauses remain visible, including a 43 ms call with limits off; iteration budgets are not hard deadlines. These prescribed-input replays do not establish closed-loop feasibility or replace the paper comparisons. <a href="https://github.com/A2R-Lab/GATO/blob/60a9597c774072c97785ef8ae13bb36a037b5262/docs/consumer_contract.md#host-and-device-replay-on-october-20">Protocol, all-arm results and raw samples</a>.</p>
     <p>URDF limit rows are enabled by default for fixed-base controllers without existing rows. They are soft numerical constraints, not actuator clipping or a hardware safety layer. New-arm holdouts and sustained-saturation studies still show effort or velocity excursions. <a href="docs/constraints.html">Constraint behavior and measured limitations</a>.</p>
 
     <h3>Indy7: the paper’s robot, a matched current harness</h3>
@@ -674,7 +674,7 @@
         </tbody>
       </table>
     </div>
-    <p class="code-note">The six-joint arm narrows, but does not close, the gap to the published 18–21× CPU comparison. Hardware, baseline implementation and timing boundaries also differ. <a href="static/demos/current/evidence_2026-10-04.json">Bundled values and source hashes</a> accompany the <a href="https://github.com/A2R-Lab/GATO/blob/main/docs/figure-refresh-2026-10-01.md">experiment report</a>.</p>
+    <p class="code-note">The six-joint arm narrows, but does not close, the gap to the published 18–21× CPU comparison. Hardware, baseline implementation and timing boundaries also differ. <a href="static/demos/current/evidence_2026-10-04.json">Bundled values and source hashes</a> accompany the <a href="https://github.com/A2R-Lab/GATO/blob/60a9597c774072c97785ef8ae13bb36a037b5262/docs/figure-refresh-2026-10-01.md">experiment report</a>.</p>
 
     <h3>Disturbance hypotheses: two arm-arrival tasks</h3>
     <div class="result-figure">
@@ -731,7 +731,7 @@
       Solver modules are compiled per (robot, knot points, variant) and cached per machine.
       The signed receipt covers the listed module set, not every buildable horizon or variant combination.
       Indy7 and iiwa14 have broader horizon coverage; the new arms are tested at N64 and Go2 at N16.
-      See the <a href="docs/consumer_contract.html#what-the-gpu-proof-receipt-does-and-does-not-attest">receipt scope</a>.
+      See the <a href="docs/status.html#what-the-receipt-proves">receipt scope</a>.
     </p>
   </section>
 
