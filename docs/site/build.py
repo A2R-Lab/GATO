@@ -31,20 +31,23 @@ GITHUB_TREE = "https://github.com/A2R-Lab/GATO/tree/main/"
 # repository markdown -> site page (the page's title is the file's own heading)
 PAGES = {
     "README.md": "readme",
-    "docs/README.md": "guide",
-    "docs/status.md": "status",
-    "docs/consumer_contract.md": "consumer_contract",
+    "examples/README.md": "examples",
+    "docs/robots.md": "robots",
     "docs/constraints.md": "constraints",
     "docs/cost_menu.md": "cost_menu",
-    "docs/merit_timing.md": "merit_timing",
+    "docs/consumer_contract.md": "consumer_contract",
+    "docs/status.md": "status",
     "docs/development.md": "development",
-    "docs/figure-refresh-2026-10-01.md": "figure_refresh",
-    "docs/archaeology.md": "archaeology",
-    "docs/website.md": "website",
-    "examples/README.md": "examples",
-    "examples/paper-figures/README.md": "paper_figures",
     "gato/dynamics/README.md": "dynamics",
     "CHANGELOG.md": "changelog",
+    "examples/paper-figures/README.md": "paper_figures",
+}
+# Anchors that pages under examples/ (in the receipt fingerprint) and the project page still
+# use after their sections were shortened. The destination pages carry an <a id> with the old
+# name, which MyST does not index, so links to them are emitted as plain HTML.
+ALIAS_ANCHORS = {
+    ("consumer_contract", "host-and-device-replay-on-october-20"),
+    ("constraints", "torque-saturation-development-comparison"),
 }
 LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(\s+\"[^\"]*\")?\)")
 
@@ -65,6 +68,8 @@ def rewrite_links(text, source_rel, assets=None):
         except ValueError:
             raise SystemExit(f"{source_rel}: link {target!r} leaves the repository")
         if rel in PAGES:
+            if (PAGES[rel], anchor) in ALIAS_ANCHORS and not bang:
+                return f'<a href="{PAGES[rel]}.html#{anchor}">{label}</a>'
             return f"{bang}[{label}]({PAGES[rel]}.md{'#' + anchor if anchor else ''}{title})"
         if not resolved.exists():
             raise SystemExit(f"{source_rel}: link {target!r} -> {rel} does not exist")
@@ -114,7 +119,7 @@ def receipt_page():
         "GPU correctness is attested by a signed [pytest-gpu-proof](https://github.com/A2R-Lab/pytest-gpu-proof)",
         "receipt committed at the repository root (`gpu-proof.json`) and verified without a GPU by the",
         "`verify-gpu-proof` workflow on every push. This page is generated from the committed receipt at",
-        "documentation build time. [What the receipt does and does not attest](consumer_contract.md#5-what-the-gpu-proof-receipt-does-and-does-not-attest)",
+        "documentation build time. [What the receipt proves](status.md#what-the-receipt-proves)",
         "and [how one is produced](development.md#signed-receipt) are in the reference pages.",
         "",
         "## Current receipt",
@@ -174,6 +179,7 @@ def assemble():
     (SRC / "receipt.md").write_text(receipt_page())
     for name in ("conf.py", "index.md", "api.md"):
         shutil.copyfile(HERE / name, SRC / name)
+    shutil.copytree(HERE / "_templates", SRC / "_templates", dirs_exist_ok=True)
     return SRC
 
 
