@@ -56,6 +56,19 @@ A feature a module does not carry is refused with an error naming it.
 - MuJoCo is pinned below 3.14. Release 3.14.0 crashed compiling the Go2 URDF, and later
   releases are untested.
 
+## Known issue in 0.2.3
+
+With ADMM limits, `exact_hessian` or `cost_curvature` on, and `admm_linsys="bdsv_factor"`, the
+direct factorization can fail for a batch member. The solver then skips the linear solve but
+still updates that member's ADMM variables, so later iterations and warm-started solves can
+start from a wrong constraint state. The only sign is a count of 2 in `stats.pcg_iters`. Both
+options are off by default, and we have not seen the failure without them. `MPCController`
+selects `bdsv_factor` by default from 64 knots.
+
+To avoid it, turn the second-order option off or set `admm_linsys="pcg"`. PCG reached a higher
+cost in the same ten iterations on our Indy7 and iiwa14 checks. The 0.3.0 development version
+fixes the issue.
+
 ## What the receipt proves
 
 `gpu-proof.json` is a signed record that the full test suite passed on a GPU at the commit
