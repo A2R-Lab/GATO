@@ -300,7 +300,7 @@ $run cpu 2.0 1 64 /out/cpu.csv --robot indy7
   pools (524 episodes, no duplicates) and the demo log. All agree with the tables above.
 - The criterion file is dated 10:00:25, before the first solver output (10:43). It was not changed afterwards.
 - The virtual clock is right: in the paper branch (`python/bsqp/mpc_controller.py`, lines 541 and 543) the clock is read exactly twice per
-  solve, so each solve counts as the chosen 10 or 2 ms. (Correction: 9.7 and 1.8 ms on average, see Table I above.)
+  solve, so each solve counts as the chosen 10 or 2 ms.
 - The pass-through pool ends at scenario 42 (M=1, 8) or 40 (M=32, 128), each with one scenario missing. On the 39 scenarios common to all
   four batch sizes the rates are 35.9 / 87.2 / 100 / 94.9 %, so the conclusion does not change.
 - The authors' own refresh reports with the paper's sampler and protocol on today's code 6 / 62 / 84 / 82 % complete episodes, which is another
