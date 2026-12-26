@@ -1,0 +1,9 @@
+pin==4.1.0
+mujoco==3.13.0
+gymnasium==1.4.0
+matplotlib==3.11.2
+numpy==2.5.5
+scipy==1.18.1
+pytest==9.2.0
+tomli==2.5.0
+PyYAML>=6

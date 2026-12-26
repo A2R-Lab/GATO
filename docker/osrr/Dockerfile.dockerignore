@@ -1,0 +1,7 @@
+.git
+.venv
+.venv-cpu-baseline
+build
+**/__pycache__
+**/*.so
+**/*.jsonl
